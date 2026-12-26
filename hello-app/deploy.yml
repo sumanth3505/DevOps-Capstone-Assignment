@@ -1,0 +1,68 @@
+---
+- name: Deploy Hello App with Docker
+  hosts: local
+  gather_facts: false
+
+  vars:
+    app_dir: /tmp/hello-ansible-app
+    image_name: hello-app
+    image_tag: v2
+    host_port: 5002
+    container_name: hello-ansible
+
+  tasks:
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy application files
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - requirements.txt
+        - app.py
+        - .dockerignore
+
+    - name: Build Docker image
+      ansible.builtin.command:
+        cmd: "docker build -t {{ image_name }}:{{ image_tag }} {{ app_dir }}"
+      register: build_result
+      changed_when: "'Successfully built' in build_result.stdout or 'exporting layers' in build_result.stderr"
+
+    - name: Check if container is already running on the target port
+      ansible.builtin.command:
+        cmd: "docker ps --filter name=^{{ container_name }}$ --filter status=running --format '{{ '{{' }}.Names{{ '}}' }}'"
+      register: container_check
+      changed_when: false
+
+    - name: Remove old container if it exists but is not running
+      ansible.builtin.command:
+        cmd: "docker rm -f {{ container_name }}"
+      when: container_check.stdout == ""
+      register: rm_check
+      changed_when: rm_check.stdout != ""
+      failed_when: false
+
+    - name: Run the application container
+      ansible.builtin.command:
+        cmd: "docker run -d --name {{ container_name }} -p {{ host_port }}:5000 {{ image_name }}:{{ image_tag }}"
+      when: container_check.stdout == ""
+
+    - name: Verify app returns HTTP 200
+      ansible.builtin.uri:
+        url: "http://localhost:{{ host_port }}"
+        status_code: 200
+        return_content: true
+      register: app_response
+      retries: 5
+      delay: 3
+      until: app_response.status == 200
+
+    - name: Display app response
+      ansible.builtin.debug:
+        var: app_response.content

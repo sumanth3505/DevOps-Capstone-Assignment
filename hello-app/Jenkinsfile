@@ -16,55 +16,63 @@ pipeline {
 
         stage('Setup') {
             steps {
-                sh '''
-                    python3 -m venv "${VENV_DIR}"
-                    . "${VENV_DIR}/bin/activate"
-                    pip install --upgrade pip
-                    pip install -r requirements.txt pytest
-                '''
+                dir('hello-app') {
+                    sh '''
+                        python3 -m venv "${VENV_DIR}"
+                        . "${VENV_DIR}/bin/activate"
+                        pip install --upgrade pip
+                        pip install -r requirements.txt pytest
+                    '''
+                }
             }
         }
 
         stage('Test') {
             steps {
-                sh '''
-                    . "${VENV_DIR}/bin/activate"
-                    pytest -v
-                '''
+                dir('hello-app') {
+                    sh '''
+                        . "${VENV_DIR}/bin/activate"
+                        pytest -v
+                    '''
+                }
             }
         }
 
         stage('Deploy') {
             steps {
-                sh '''
-                    # Stop any earlier copy running on port 5001
-                    pkill -f "flask --app app run --host=0.0.0.0 --port=${APP_PORT}" || true
-                    sleep 1
+                dir('hello-app') {
+                    sh '''
+                        # Stop any earlier copy running on port 5001
+                        pkill -f "flask --app app run --host=0.0.0.0 --port=${APP_PORT}" || true
+                        sleep 1
 
-                    # Ensure DATA_DIR exists and is writable by Jenkins
-                    mkdir -p "${DATA_DIR}"
+                        # Ensure DATA_DIR exists and is writable by Jenkins
+                        mkdir -p "${DATA_DIR}"
 
-                    # Keep background process alive after the build finishes
-                    export JENKINS_NODE_COOKIE=dontKillMe
-                    export DATA_DIR="${DATA_DIR}"
+                        # Keep background process alive after the build finishes
+                        export JENKINS_NODE_COOKIE=dontKillMe
+                        export DATA_DIR="${DATA_DIR}"
 
-                    . "${VENV_DIR}/bin/activate"
-                    nohup flask --app app run --host=0.0.0.0 --port=${APP_PORT} > /tmp/hello-flask.log 2>&1 < /dev/null &
-                    sleep 3
-                '''
+                        . "${VENV_DIR}/bin/activate"
+                        nohup flask --app app run --host=0.0.0.0 --port=${APP_PORT} > /tmp/hello-flask.log 2>&1 < /dev/null &
+                        sleep 3
+                    '''
+                }
             }
         }
 
         stage('Verify') {
             steps {
-                sh '''
-                    # Call the running app with curl
-                    curl -f http://localhost:${APP_PORT}
+                dir('hello-app') {
+                    sh '''
+                        # Call the running app with curl
+                        curl -f http://localhost:${APP_PORT}
 
-                    # Create version.txt with the current build number
-                    echo "Build Number: ${BUILD_NUMBER}" > version.txt
-                '''
-                archiveArtifacts artifacts: 'app.py, requirements.txt, test_app.py, version.txt', fingerprint: true
+                        # Create version.txt with the current build number
+                        echo "Build Number: ${BUILD_NUMBER}" > version.txt
+                    '''
+                    archiveArtifacts artifacts: 'app.py, requirements.txt, test_app.py, version.txt', fingerprint: true
+                }
             }
         }
     }

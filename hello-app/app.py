@@ -5,7 +5,7 @@ app = Flask(__name__)
 
 @app.route("/")
 def hello():
-    greeting = os.getenv("GREETING", "Hello from Jenkins Pipeline v1!")
+    greeting = os.getenv("GREETING", "Hello from Jenkins Pipeline v2!")
     data_dir = os.getenv("DATA_DIR", "/data")
     os.makedirs(data_dir, exist_ok=True)
     log_file = os.path.join(data_dir, "log.txt")
